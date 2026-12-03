@@ -84,6 +84,9 @@ async def lifespan(_: FastAPI):
             await _consumer_task
         except asyncio.CancelledError:
             pass
+
+    from app.kafka.producer import stop_producer
+    await stop_producer()
     logger.info("Catalog Service shutting down")
 
 
