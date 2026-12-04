@@ -215,7 +215,7 @@ class MovieService:
         return seat_data  # type: ignore[return-value]
 
     @staticmethod
-    async def get_occupied_seats(showtime_id: int) -> List[str]:
+    def get_occupied_seats(showtime_id: int) -> List[str]:
         """Consulta booking-service para obtener asientos ocupados. TTL 30s."""
         cache_key = f"showtime:{showtime_id}:occupied_seats"
         cached = cache.get(cache_key)
@@ -224,8 +224,8 @@ class MovieService:
 
         url = f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/showtimes/{showtime_id}/occupied-seats"
         try:
-            async with httpx.AsyncClient(timeout=5.0) as client:
-                resp = await client.get(url)
+            with httpx.Client(timeout=5.0) as client:
+                resp = client.get(url)
             if resp.status_code == 200:
                 seats = resp.json().get("seats", [])
                 cache.set(cache_key, seats, ttl=_OCCUPIED_SEATS_TTL)
@@ -253,7 +253,7 @@ class MovieService:
             return []
 
     @staticmethod
-    async def get_seat_map(db: Session, movie_id: int, showtime_id: int) -> Optional[Dict[str, Any]]:
+    def get_seat_map(db: Session, movie_id: int, showtime_id: int) -> Optional[Dict[str, Any]]:
         """
         Ensambla el mapa completo de asientos para una función.
         Retorna None si el showtime no existe o no tiene hall_template_id.
@@ -277,7 +277,7 @@ class MovieService:
         seat_data = MovieService.get_hall_seats(db, showtime.hall_template_id)
 
         # Consultar ocupados y retenidos en paralelo
-        occupied_codes = set(await MovieService.get_occupied_seats(showtime_id))
+        occupied_codes = set(MovieService.get_occupied_seats(showtime_id))
         held_codes = set(MovieService.get_held_seats(showtime_id))
 
         # Agrupar por fila

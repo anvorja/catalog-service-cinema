@@ -18,6 +18,7 @@ import ssl
 from datetime import datetime, timezone
 
 from aiokafka import AIOKafkaConsumer, TopicPartition
+from aiokafka.errors import CommitFailedError
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import settings
@@ -40,7 +41,8 @@ async def _send_to_dlq(topic: str, raw: bytes | None, error: Exception) -> None:
 
 async def _process(msg, db_factory) -> None:
     try:
-        await _HANDLERS[msg.topic](json.loads(msg.value), db_factory)
+        # En otro hilo: consultar la base aquí detendría la red, y Kafka daría por muerta a esta copia.
+        await asyncio.to_thread(asyncio.run, _HANDLERS[msg.topic](json.loads(msg.value), db_factory))
     except OperationalError:
         raise  # la base no responde: el mensaje está bien, se reintenta
     except Exception as exc:
@@ -432,6 +434,14 @@ _HANDLERS = {
 }
 
 
+async def _commit(consumer: AIOKafkaConsumer) -> None:
+    """Si el grupo se reorganizó mientras tanto, otra copia vuelve a leer el mensaje: no hay que reiniciar nada."""
+    try:
+        await consumer.commit()
+    except CommitFailedError:
+        logger.warning("El mensaje lo volverá a leer otra copia del servicio")
+
+
 async def _run_consumer(db_factory) -> None:
     ssl_context = ssl.create_default_context()
     consumer = AIOKafkaConsumer(
@@ -444,6 +454,8 @@ async def _run_consumer(db_factory) -> None:
         ssl_context=ssl_context,
         group_id=settings.KAFKA_GROUP_ID,
         retry_backoff_ms=1000,  # con Kafka caído, un intento por segundo y no cientos
+        request_timeout_ms=15_000,  # un nodo que muere sin avisar no contesta nunca: no esperarlo 40 s
+        metadata_max_age_ms=30_000,  # cada cuánto busca temas nuevos: con el valor de fábrica tardaba 5 minutos
         # payment.success y order.refunded no deben reaplicarse al arrancar un despliegue nuevo.
         auto_offset_reset="latest",
         enable_auto_commit=False,
@@ -453,7 +465,7 @@ async def _run_consumer(db_factory) -> None:
     # Fija el punto de partida: sin él, un reinicio antes del primer mensaje se saltaría lo que llegó entretanto.
     for partition in consumer.assignment():
         await consumer.position(partition)
-    await consumer.commit()
+    await _commit(consumer)
     logger.info("Catalog consumer iniciado | topics=%s", list(_HANDLERS.keys()))
 
     try:
@@ -465,7 +477,7 @@ async def _run_consumer(db_factory) -> None:
                 await asyncio.sleep(_RETRY_DELAY)
                 consumer.seek(TopicPartition(msg.topic, msg.partition), msg.offset)
                 continue
-            await consumer.commit()
+            await _commit(consumer)
     except asyncio.CancelledError:
         raise
     finally:

@@ -12,7 +12,7 @@ router = APIRouter(prefix="/api/v1/calendar", tags=["Calendar"])
 
 
 @router.get("/calendar/week", response_model=Dict[str, Any])
-async def get_week_calendar(
+def get_week_calendar(
     start_date: Optional[date] = Query(None),
     db: Session = Depends(get_db),
 ):

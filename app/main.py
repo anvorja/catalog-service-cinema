@@ -33,39 +33,41 @@ async def lifespan(_: FastAPI):
     import app.models.processed_event  # noqa: F401
     from app.models.theater import HallTemplate as _HT, HallSeat as _HS  # noqa: F401
 
-    # create_all PRIMERO — luego ya es seguro consultar las tablas nuevas
-    Base.metadata.create_all(bind=engine)
+    from app.core.database import one_at_a_time
+    with one_at_a_time():
+        # create_all PRIMERO — luego ya es seguro consultar las tablas nuevas
+        Base.metadata.create_all(bind=engine)
 
-    # Migración inline: añadir user_first_name si la columna no existe todavía
-    from sqlalchemy import text as _text
-    with engine.connect() as _conn:
-        _conn.execute(_text(
-            "ALTER TABLE movie_ratings "
-            "ADD COLUMN IF NOT EXISTS user_first_name VARCHAR(100)"
-        ))
-        _conn.commit()
+        # Migración inline: añadir user_first_name si la columna no existe todavía
+        from sqlalchemy import text as _text
+        with engine.connect() as _conn:
+            _conn.execute(_text(
+                "ALTER TABLE movie_ratings "
+                "ADD COLUMN IF NOT EXISTS user_first_name VARCHAR(100)"
+            ))
+            _conn.commit()
 
-    # Crear plantilla por defecto si no existe
-    import string as _string
-    from app.core.database import SessionLocal as _SL
-    with _SL() as _db:
-        if not _db.query(_HT).first():
-            tmpl = _HT(name="Estándar 10x10", rows=10, seats_per_row=10, is_active=True)
-            _db.add(tmpl)
-            _db.flush()
-            row_labels = list(_string.ascii_uppercase[:10])  # A..J
-            for row_label in row_labels:
-                for seat_num in range(1, 11):
-                    _db.add(_HS(
-                        hall_template_id=tmpl.id,
-                        row_label=row_label,
-                        seat_number=seat_num,
-                        seat_code=f"{row_label}{seat_num}",
-                        seat_type="standard",
-                        is_active=True,
-                    ))
-            _db.commit()
-            logger.info("Hall template por defecto creado (10x10 = 100 asientos)")
+        # Crear plantilla por defecto si no existe
+        import string as _string
+        from app.core.database import SessionLocal as _SL
+        with _SL() as _db:
+            if not _db.query(_HT).first():
+                tmpl = _HT(name="Estándar 10x10", rows=10, seats_per_row=10, is_active=True)
+                _db.add(tmpl)
+                _db.flush()
+                row_labels = list(_string.ascii_uppercase[:10])  # A..J
+                for row_label in row_labels:
+                    for seat_num in range(1, 11):
+                        _db.add(_HS(
+                            hall_template_id=tmpl.id,
+                            row_label=row_label,
+                            seat_number=seat_num,
+                            seat_code=f"{row_label}{seat_num}",
+                            seat_type="standard",
+                            is_active=True,
+                        ))
+                _db.commit()
+                logger.info("Hall template por defecto creado (10x10 = 100 asientos)")
 
     from app.core.cache import cache
     if cache.is_healthy():
@@ -74,8 +76,8 @@ async def lifespan(_: FastAPI):
         logger.info("Redis cache: unavailable — operating in passthrough mode")
 
     from app.kafka.consumer import start_consumer
-    from app.core.database import SessionLocal
-    _consumer_task = asyncio.create_task(start_consumer(SessionLocal))
+    from app.core.database import BackgroundSession
+    _consumer_task = asyncio.create_task(start_consumer(BackgroundSession))
 
     yield
 

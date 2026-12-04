@@ -16,13 +16,13 @@ router = APIRouter(prefix="/api/v1/theaters", tags=["Theaters"])
 
 
 @router.get("", response_model=List[TheaterResponse])
-async def get_theaters(db: Session = Depends(get_db)):
+def get_theaters(db: Session = Depends(get_db)):
     theaters = db.query(Theater).filter(Theater.is_active == True).all()
     return [TheaterResponse.from_orm(t) for t in theaters]
 
 
 @router.get("/{theater_id}", response_model=TheaterResponse)
-async def get_theater(theater_id: int, db: Session = Depends(get_db)):
+def get_theater(theater_id: int, db: Session = Depends(get_db)):
     t = db.query(Theater).filter(Theater.id == theater_id, Theater.is_active == True).first()
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Teatro no encontrado")
@@ -30,7 +30,7 @@ async def get_theater(theater_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{theater_id}/movies", response_model=List[MovieListResponse])
-async def get_theater_movies(
+def get_theater_movies(
     theater_id: int,
     movie_status: Optional[str] = Query(default="in_theaters", alias="status"),
     skip: int = Query(default=0, ge=0),
@@ -57,7 +57,7 @@ async def get_theater_movies(
 
 
 @router.get("/{theater_id}/schedule")
-async def get_theater_schedule(
+def get_theater_schedule(
     theater_id: int,
     date: Optional[str] = Query(None),
     db: Session = Depends(get_db),

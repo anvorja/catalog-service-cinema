@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/v1/movies", tags=["Movies"])
 
 
 @router.get("", response_model=List[MovieListResponse])
-async def get_movies(
+def get_movies(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=50),
     status: Optional[str] = Query(default=None),
@@ -47,7 +47,7 @@ async def get_movies(
 
 
 @router.get("/search", response_model=List[MovieListResponse])
-async def search_movies(
+def search_movies(
     q: Optional[str] = Query(None),
     genre: Optional[str] = Query(None),
     director: Optional[str] = Query(None),
@@ -77,7 +77,7 @@ async def search_movies(
 
 
 @router.get("/coming-soon", response_model=List[MovieListResponse])
-async def get_coming_soon(
+def get_coming_soon(
     limit: int = Query(default=10, ge=1, le=20),
     db: Session = Depends(get_db),
 ):
@@ -85,7 +85,7 @@ async def get_coming_soon(
 
 
 @router.get("/presales", response_model=List[MovieListResponse])
-async def get_presales(
+def get_presales(
     limit: int = Query(default=10, ge=1, le=20),
     db: Session = Depends(get_db),
 ):
@@ -93,7 +93,7 @@ async def get_presales(
 
 
 @router.get("/home", response_model=HomeResponse)
-async def get_home_data(
+def get_home_data(
     cartelera_limit: int = Query(default=8, ge=1, le=20),
     coming_soon_limit: int = Query(default=4, ge=1, le=10),
     presales_limit: int = Query(default=4, ge=1, le=10),
@@ -115,7 +115,7 @@ async def get_home_data(
 
 
 @router.get("/{movie_id}", response_model=MovieDetailResponse)
-async def get_movie(movie_id: int, db: Session = Depends(get_db)):
+def get_movie(movie_id: int, db: Session = Depends(get_db)):
     from sqlalchemy import func as sa_func
     from app.models.rating import MovieRating
 
@@ -133,7 +133,7 @@ async def get_movie(movie_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{movie_id}/showtimes", response_model=List[ShowtimeResponse])
-async def get_movie_showtimes(
+def get_movie_showtimes(
     movie_id: int,
     theater_id: Optional[int] = Query(None),
     start_date: Optional[date] = Query(None),
@@ -147,7 +147,7 @@ async def get_movie_showtimes(
 
 
 @router.get("/{movie_id}/showtimes/{showtime_id}", response_model=ShowtimeResponse)
-async def get_showtime_by_id(
+def get_showtime_by_id(
     movie_id: int,
     showtime_id: int,
     db: Session = Depends(get_db),
@@ -160,7 +160,7 @@ async def get_showtime_by_id(
 
 
 @router.get("/{movie_id}/showtimes/{showtime_id}/seats", response_model=SeatMapResponse)
-async def get_seat_map(
+def get_seat_map(
     movie_id: int,
     showtime_id: int,
     db: Session = Depends(get_db),
@@ -170,7 +170,7 @@ async def get_seat_map(
     Combina layout (cache 1h) + ocupados de booking-service (cache 30s) + holds Redis (en vivo).
     Retorna 404 si la función no existe o no tiene sala asignada.
     """
-    result = await MovieService.get_seat_map(db, movie_id, showtime_id)
+    result = MovieService.get_seat_map(db, movie_id, showtime_id)
     if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Función no encontrada")
     if result.get("no_template"):
@@ -182,7 +182,7 @@ async def get_seat_map(
 
 
 @router.get("/{movie_id}/theaters", response_model=List[TheaterResponse])
-async def get_movie_theaters(movie_id: int, db: Session = Depends(get_db)):
+def get_movie_theaters(movie_id: int, db: Session = Depends(get_db)):
     theaters = MovieService.get_theaters_for_movie(db, movie_id)
     if theaters is None:
         raise HTTPException(404, "Película no encontrada")
@@ -190,7 +190,7 @@ async def get_movie_theaters(movie_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{movie_id}/availability")
-async def get_movie_availability(movie_id: int, db: Session = Depends(get_db)):
+def get_movie_availability(movie_id: int, db: Session = Depends(get_db)):
     movie = MovieService.get_movie_with_showtimes(db, movie_id)
     if not movie:
         raise HTTPException(404, "Película no encontrada")
@@ -226,7 +226,7 @@ async def get_movie_availability(movie_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{movie_id}/ratings", response_model=List[RatingResponse])
-async def get_movie_ratings(
+def get_movie_ratings(
     movie_id: int,
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
@@ -250,7 +250,7 @@ async def get_movie_ratings(
 
 
 @router.get("/{movie_id}/my-rating", response_model=Optional[RatingResponse])
-async def get_my_rating(
+def get_my_rating(
     movie_id: int,
     db: Session = Depends(get_db),
     user_email: str = Depends(get_current_user_email),
@@ -272,7 +272,7 @@ class RateMovieRequest(BaseModel):
 
 
 @router.post("/{movie_id}/rate", response_model=RatingResponse, status_code=status.HTTP_201_CREATED)
-async def rate_movie(
+def rate_movie(
     movie_id: int,
     body: RateMovieRequest,
     db: Session = Depends(get_db),
@@ -297,8 +297,8 @@ async def rate_movie(
     )
     user_first_name = None
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(
+        with httpx.Client(timeout=5.0) as client:
+            resp = client.get(
                 check_url,
                 params={"user_email": user_email},
                 headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
