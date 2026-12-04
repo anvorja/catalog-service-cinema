@@ -1,13 +1,16 @@
 # app/api/theaters.py
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy import true
 from sqlalchemy.orm import Session, joinedload
 from datetime import datetime
 
+from app.core.clock import cinema_today
 from app.core.database import get_db
 from app.models.theater import Theater, TheaterMovie, MovieShowtime
 from app.models.movie import Movie, MovieStatus
 from app.schemas.catalog import TheaterResponse, MovieListResponse
+from app.services.movie_service import not_started
 
 router = APIRouter(prefix="/api/v1/theaters", tags=["Theaters"])
 
@@ -59,13 +62,11 @@ async def get_theater_schedule(
     date: Optional[str] = Query(None),
     db: Session = Depends(get_db),
 ):
-    from datetime import date as date_type
-
     t = db.query(Theater).filter(Theater.id == theater_id, Theater.is_active == True).first()
     if not t:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Teatro no encontrado")
 
-    target = date_type.today()
+    target = cinema_today()
     if date:
         try:
             target = datetime.strptime(date, "%Y-%m-%d").date()
@@ -79,6 +80,7 @@ async def get_theater_schedule(
             MovieShowtime.theater_id == theater_id,
             MovieShowtime.show_date == target,
             MovieShowtime.is_active == True,
+            true() if target < cinema_today() else not_started(),
         )
         .order_by(MovieShowtime.show_time)
         .all()
