@@ -17,52 +17,52 @@ import logging
 import ssl
 from datetime import datetime, timezone
 
-from aiokafka import AIOKafkaConsumer
+from aiokafka import AIOKafkaConsumer, TopicPartition
+from sqlalchemy.exc import OperationalError
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
 
-async def _send_to_dlq(topic: str, payload: dict, error: Exception) -> None:
-    """Publica el mensaje fallido en el topic DLQ correspondiente antes de commitear el offset."""
+async def _send_to_dlq(topic: str, raw: bytes | None, error: Exception) -> None:
+    """Aparta el mensaje fallido en <topic>.dlq. Lanza si Kafka no responde: el mensaje se vuelve a leer."""
     from app.kafka.producer import publish_event
-    dlq_topic = f"{topic}.dlq"
+
+    await publish_event(f"{topic}.dlq", {
+        "original_topic": topic,
+        "original_payload": None if raw is None else raw.decode("utf-8", errors="replace"),
+        "error": str(error) or type(error).__name__,
+        "failed_at": datetime.now(timezone.utc).isoformat(),
+    })
+    logger.warning("Mensaje apartado en la cola de errores | topic=%s", topic)
+
+
+async def _process(msg, db_factory) -> None:
     try:
-        await publish_event(dlq_topic, {
-            "original_topic": topic,
-            "original_payload": payload,
-            "error": str(error),
-            "failed_at": datetime.now(timezone.utc).isoformat(),
-        })
-        logger.warning("Mensaje enviado al DLQ | dlq_topic=%s", dlq_topic)
-    except Exception as dlq_exc:
-        logger.error("No se pudo publicar al DLQ | dlq_topic=%s | error=%s", dlq_topic, dlq_exc)
+        await _HANDLERS[msg.topic](json.loads(msg.value), db_factory)
+    except OperationalError:
+        raise  # la base no responde: el mensaje está bien, se reintenta
+    except Exception as exc:
+        logger.error("Error procesando %s: %s", msg.topic, exc)
+        await _send_to_dlq(msg.topic, msg.value, exc)
+
 
 _RESTART_DELAY = 10
-_PROCESSED_EVENT_PREFIX = "catalog:event:"
+_RETRY_DELAY = 5
 
 
-def _event_key(topic: str, order_id: int) -> str:
-    return f"{_PROCESSED_EVENT_PREFIX}{topic}:{order_id}"
+def _is_new(db, topic: str, order_id: int) -> bool:
+    """Marca el evento como aplicado, en la transacción de quien llama."""
+    from sqlalchemy import text
 
-
-def _claim_event(topic: str, order_id: int) -> bool:
-    from app.core.cache import cache
-
-    claimed = cache.set_if_absent(
-        _event_key(topic, order_id),
-        {"claimed": True},
-        ttl=settings.CATALOG_EVENT_IDEMPOTENCY_TTL,
+    marked = db.execute(
+        text("INSERT INTO processed_events (topic, order_id) VALUES (:topic, :order_id) ON CONFLICT DO NOTHING"),
+        {"topic": topic, "order_id": order_id},
     )
-    if claimed:
-        return True
-
-    if not cache.is_healthy():
-        logger.warning("Redis cache unavailable — processing without idempotency for %s order_id=%s", topic, order_id)
-        return True
-
-    logger.info("Evento duplicado ignorado | topic=%s | order_id=%s", topic, order_id)
-    return False
+    if not marked.rowcount:
+        logger.info("Evento duplicado ignorado | topic=%s | order_id=%s", topic, order_id)
+    return bool(marked.rowcount)
 
 
 async def _handle_payment_success(payload: dict, db_factory) -> None:
@@ -75,11 +75,10 @@ async def _handle_payment_success(payload: dict, db_factory) -> None:
         logger.warning("payment.success payload inválido: %s", payload)
         return
 
-    if not _claim_event("payment.success", order_id):
-        return
-
     from sqlalchemy import text
     with db_factory() as db:
+        if not _is_new(db, "payment.success", order_id):
+            return
         result = db.execute(
             text("""
                 UPDATE movies
@@ -137,11 +136,10 @@ async def _handle_order_refunded(payload: dict, db_factory) -> None:
         logger.warning("order.refunded payload inválido: %s", payload)
         return
 
-    if not _claim_event("order.refunded", order_id):
-        return
-
     from sqlalchemy import text
     with db_factory() as db:
+        if not _is_new(db, "order.refunded", order_id):
+            return
         result = db.execute(
             text("""
                 UPDATE movies
@@ -445,24 +443,28 @@ async def _run_consumer(db_factory) -> None:
         sasl_plain_password=settings.KAFKA_API_SECRET,
         ssl_context=ssl_context,
         group_id=settings.KAFKA_GROUP_ID,
+        retry_backoff_ms=1000,  # con Kafka caído, un intento por segundo y no cientos
         # payment.success y order.refunded no deben reaplicarse al arrancar un despliegue nuevo.
         auto_offset_reset="latest",
         enable_auto_commit=False,
-        value_deserializer=lambda v: json.loads(v.decode("utf-8")),
     )
 
     await consumer.start()
+    # Fija el punto de partida: sin él, un reinicio antes del primer mensaje se saltaría lo que llegó entretanto.
+    for partition in consumer.assignment():
+        await consumer.position(partition)
+    await consumer.commit()
     logger.info("Catalog consumer iniciado | topics=%s", list(_HANDLERS.keys()))
 
     try:
         async for msg in consumer:
-            handler = _HANDLERS.get(msg.topic)
-            if handler:
-                try:
-                    await handler(msg.value, db_factory)
-                except Exception as e:
-                    logger.error("Error procesando %s: %s", msg.topic, e)
-                    await _send_to_dlq(msg.topic, msg.value, e)
+            try:
+                await _process(msg, db_factory)
+            except Exception as exc:
+                logger.error("Se reintenta %s en %ds: %s", msg.topic, _RETRY_DELAY, exc)
+                await asyncio.sleep(_RETRY_DELAY)
+                consumer.seek(TopicPartition(msg.topic, msg.partition), msg.offset)
+                continue
             await consumer.commit()
     except asyncio.CancelledError:
         raise

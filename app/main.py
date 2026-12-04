@@ -30,6 +30,7 @@ async def lifespan(_: FastAPI):
     import app.models.movie  # noqa: F401
     import app.models.theater  # noqa: F401
     import app.models.rating  # noqa: F401
+    import app.models.processed_event  # noqa: F401
     from app.models.theater import HallTemplate as _HT, HallSeat as _HS  # noqa: F401
 
     # create_all PRIMERO — luego ya es seguro consultar las tablas nuevas
