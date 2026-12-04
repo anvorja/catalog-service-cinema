@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.clock import cinema_today
 from app.core.database import get_db
 from app.models.theater import Theater, MovieShowtime
 
@@ -16,7 +17,7 @@ async def get_week_calendar(
     db: Session = Depends(get_db),
 ):
     if not start_date:
-        today = date.today()
+        today = cinema_today()
         start_date = today - timedelta(days=today.weekday())
 
     week_dates = []
@@ -28,7 +29,7 @@ async def get_week_calendar(
             "day_name_short": ["LUN", "MAR", "MIE", "JUE", "VIE", "SAB", "DOM"][d.weekday()],
             "month_short": ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN",
                             "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"][d.month - 1],
-            "is_today": d == date.today(),
+            "is_today": d == cinema_today(),
         })
 
     theaters = db.query(Theater).filter(Theater.is_active == True).all()

@@ -10,12 +10,22 @@ import httpx
 from app.models.movie import Movie, MovieStatus
 from app.models.theater import Theater, TheaterMovie, MovieShowtime, HallSeat
 from app.core.cache import cache
+from app.core.clock import cinema_now, cinema_today
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
 _HALL_SEATS_TTL = 3600       # layout nunca cambia — cache 1 hora
 _OCCUPIED_SEATS_TTL = 5      # ocupados: TTL muy corto para minimizar ventana de doble venta
+
+
+def not_started():
+    """Condición: la función aún no empieza, en hora de Colombia (show_time es "HH:MM")."""
+    now = cinema_now()
+    return or_(
+        MovieShowtime.show_date > now.date(),
+        and_(MovieShowtime.show_date == now.date(), MovieShowtime.show_time > now.strftime("%H:%M")),
+    )
 
 
 class MovieService:
@@ -102,7 +112,7 @@ class MovieService:
         # detalle de una película, aunque el bug del join ya esté arreglado.
         q = db.query(Movie).options(
             selectinload(
-                Movie.showtimes.and_(MovieShowtime.show_date >= date.today(), MovieShowtime.is_active == True)
+                Movie.showtimes.and_(not_started(), MovieShowtime.is_active == True)
             ).joinedload(MovieShowtime.theater),
             selectinload(Movie.theater_movies).joinedload(TheaterMovie.theater),
         ).filter(Movie.id == movie_id)
@@ -123,7 +133,11 @@ class MovieService:
         ).filter(MovieShowtime.movie_id == movie_id, MovieShowtime.is_active == True)
         if theater_id:
             q = q.filter(MovieShowtime.theater_id == theater_id)
-        q = q.filter(MovieShowtime.show_date >= (start_date or date.today()))
+        if start_date:
+            q = q.filter(MovieShowtime.show_date >= start_date)
+        # Pedir desde una fecha pasada devuelve el historial; si no, solo lo que aún se puede ver.
+        if not start_date or start_date >= cinema_today():
+            q = q.filter(not_started())
         if end_date:
             q = q.filter(MovieShowtime.show_date <= end_date)
         return q.order_by(MovieShowtime.show_date, MovieShowtime.show_time).all()

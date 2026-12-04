@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.cache import cache
+from app.core.clock import cinema_today
 from app.core.config import settings
 from app.core.auth import get_current_user_email
 from app.services.movie_service import MovieService
@@ -194,7 +195,7 @@ async def get_movie_availability(movie_id: int, db: Session = Depends(get_db)):
     if not movie:
         raise HTTPException(404, "Película no encontrada")
 
-    today = date.today()
+    today = cinema_today()
     cutoff = today + timedelta(days=3)
     upcoming = [
         st for st in movie.showtimes
