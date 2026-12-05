@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core import http
 from app.core.cache import cache
 from app.core.clock import cinema_today
 from app.core.config import settings
@@ -299,12 +300,13 @@ def rate_movie(
     # Si booking no contesta, se dice eso: no que la persona no fue a la película.
     unavailable = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "No pudimos comprobar tu asistencia. Intenta de nuevo.")
     try:
-        with httpx.Client(timeout=5.0) as client:
-            resp = client.get(
-                check_url,
-                params={"user_email": user_email},
-                headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
-            )
+        resp = http.request(
+            "GET",
+            check_url,
+            timeout=5.0,
+            params={"user_email": user_email},
+            headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
+        )
     except httpx.TransportError:
         raise unavailable
     if resp.status_code != status.HTTP_200_OK:
