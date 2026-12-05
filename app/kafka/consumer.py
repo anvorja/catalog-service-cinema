@@ -184,6 +184,13 @@ async def _handle_order_refunded(payload: dict, db_factory) -> None:
         )
 
 
+_MOVIE_COLUMNS = frozenset({
+    "title", "description", "genre", "duration", "rating", "price", "director", "country", "status", "is_presale",
+    "release_date", "max_capacity", "available_tickets", "poster_url", "backdrop_url", "detail_1_url", "detail_2_url",
+    "is_active",
+})
+
+
 async def _handle_movie_updated(payload: dict, db_factory) -> None:
     """
     Recibe movie.updated publicado por admin-service.
@@ -193,7 +200,8 @@ async def _handle_movie_updated(payload: dict, db_factory) -> None:
     if not movie_id:
         return
 
-    fields = {k: v for k, v in payload.items() if k not in ("movie_id", "theater_ids") and v is not None}
+    # Solo columnas conocidas: el nombre va dentro del SQL, así que no puede venir de cualquier campo del mensaje.
+    fields = {k: v for k, v in payload.items() if k in _MOVIE_COLUMNS and v is not None}
     if not fields:
         return
 

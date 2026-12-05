@@ -19,11 +19,8 @@ logger = logging.getLogger(__name__)
 _consumer_task: asyncio.Task | None = None
 
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    global _consumer_task
-    logger.info("Catalog Service starting...")
-
+def prepare_database() -> None:
+    """Crea las tablas, completa columnas nuevas y deja la sala por defecto de 10x10."""
     from app.models.base import Base
     from app.core.database import engine
     # Importar todos los modelos para que create_all los registre
@@ -68,6 +65,14 @@ async def lifespan(_: FastAPI):
                         ))
                 _db.commit()
                 logger.info("Hall template por defecto creado (10x10 = 100 asientos)")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    global _consumer_task
+    logger.info("Catalog Service starting...")
+
+    prepare_database()
 
     from app.core.cache import cache
     if cache.is_healthy():

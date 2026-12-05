@@ -1,6 +1,7 @@
 # app/core/cache.py — same transparent Redis cache strategy previously used in the legacy monolith
 import json
 import logging
+import time
 from typing import Any, Optional
 from app.core.config import settings
 
@@ -8,12 +9,16 @@ logger = logging.getLogger(__name__)
 
 
 class _CacheManager:
+    # Si Redis no contesta se trabaja sin caché, y se vuelve a intentar pasado este tiempo: antes se apagaba para siempre.
+    _RETRY_SECONDS = 30
+
     def __init__(self):
         self._client = None
         self._available: Optional[bool] = None
+        self._retry_at = 0.0
 
     def _get_client(self):
-        if self._available is False:
+        if self._available is False and time.monotonic() < self._retry_at:
             return None
         if self._client is not None:
             return self._client
@@ -35,6 +40,7 @@ class _CacheManager:
             return c
         except Exception as exc:
             self._available = False
+            self._retry_at = time.monotonic() + self._RETRY_SECONDS
             logger.warning("Cache unavailable — passthrough mode (%s)", exc)
             return None
 
