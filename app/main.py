@@ -10,10 +10,9 @@ from app.api.movies import router as movies_router
 from app.api.theaters import router as theaters_router
 from app.api.calendar import router as calendar_router
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+from app.core import telemetry
+
+telemetry.setup_logging()
 logger = logging.getLogger(__name__)
 
 _consumer_task: asyncio.Task | None = None
@@ -106,6 +105,8 @@ app = FastAPI(
 )
 
 # Métricas de Prometheus (latencia/conteo por endpoint) en /metrics
+telemetry.setup(app, "catalog-service")
+
 Instrumentator().instrument(app).expose(app)
 
 app.add_middleware(

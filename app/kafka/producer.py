@@ -7,6 +7,7 @@ from typing import Any
 from aiokafka import AIOKafkaProducer
 
 from app.core.config import settings
+from app.core.telemetry import kafka_headers
 
 _producer: AIOKafkaProducer | None = None
 
@@ -46,4 +47,4 @@ async def stop_producer() -> None:
 async def publish_event(topic: str, payload: dict[str, Any]) -> None:
     """Lanza la excepción si falla: quien llama decide qué hacer con el mensaje."""
     producer = await _get_producer()
-    await producer.send_and_wait(topic, value=payload)
+    await producer.send_and_wait(topic, value=payload, headers=kafka_headers())

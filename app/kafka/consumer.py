@@ -21,6 +21,7 @@ from aiokafka.errors import CommitFailedError
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import settings
+from app.core.telemetry import consuming
 from app.kafka.contracts import checked
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,12 @@ async def _send_to_dlq(topic: str, raw: bytes | None, error: Exception) -> None:
 
 
 async def _process(msg, db_factory) -> None:
+    """Dentro de la traza de quien publicó el mensaje; el hilo del handler la hereda."""
+    with consuming(msg.topic, msg.headers):
+        await _process_traced(msg, db_factory)
+
+
+async def _process_traced(msg, db_factory) -> None:
     try:
         # En otro hilo: consultar la base aquí detendría la red, y Kafka daría por muerta a esta copia.
         await asyncio.to_thread(asyncio.run, _HANDLERS[msg.topic](checked(msg.topic, msg.value), db_factory))
