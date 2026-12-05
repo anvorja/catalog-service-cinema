@@ -5,10 +5,10 @@ from datetime import date
 from sqlalchemy.orm import Session, joinedload, selectinload
 from sqlalchemy import desc, or_, and_
 
-import httpx
 
 from app.models.movie import Movie, MovieStatus
 from app.models.theater import Theater, TheaterMovie, MovieShowtime, HallSeat
+from app.core import http
 from app.core.cache import cache
 from app.core.clock import cinema_now, cinema_today
 from app.core.config import settings
@@ -224,8 +224,7 @@ class MovieService:
 
         url = f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/showtimes/{showtime_id}/occupied-seats"
         try:
-            with httpx.Client(timeout=5.0) as client:
-                resp = client.get(url)
+            resp = http.request("GET", url, timeout=5.0)
             if resp.status_code == 200:
                 seats = resp.json().get("seats", [])
                 cache.set(cache_key, seats, ttl=_OCCUPIED_SEATS_TTL)
