@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MovieCreated",
+  "description": "Publicado por admin-service (dueño de cinema_admin) cuando se crea una nueva película. Consumido por booking-service, que inserta un subconjunto mínimo en su tabla local (cinema_booking.movies) para permitir la compra de boletas, y por catalog-service, que inserta la película completa en su copia de lectura (cinema_catalog.movies) — ver ARCHITECTURE.md, 'Aislamiento de base de datos por servicio', caso 1.",
+  "type": "object",
+  "required": ["movie_id", "title", "price", "available_tickets", "max_capacity"],
+  "properties": {
+    "movie_id":          { "type": "integer", "description": "ID de la película recién creada" },
+    "title":             { "type": "string", "description": "Título de la película" },
+    "description":       { "type": ["string", "null"] },
+    "genre":             { "type": ["string", "null"] },
+    "duration":          { "type": ["integer", "null"], "description": "Duración en minutos" },
+    "rating":            { "type": ["string", "null"], "description": "Clasificación (G, PG, PG-13, R, etc.)" },
+    "price":             { "type": "number", "minimum": 0, "description": "Precio por boleta" },
+    "director":          { "type": ["string", "null"] },
+    "country":           { "type": ["string", "null"] },
+    "status":            { "type": ["string", "null"], "description": "Nombre del enum moviestatus: IN_THEATERS, COMING_SOON o ENDED (no el .value en minúsculas)" },
+    "is_presale":        { "type": ["boolean", "null"] },
+    "release_date":      { "type": ["string", "null"], "format": "date" },
+    "available_tickets": { "type": "integer", "minimum": 0 },
+    "max_capacity":      { "type": "integer", "minimum": 0 },
+    "poster_url":        { "type": ["string", "null"] },
+    "backdrop_url":      { "type": ["string", "null"] },
+    "detail_1_url":      { "type": ["string", "null"] },
+    "detail_2_url":      { "type": ["string", "null"] },
+    "theater_ids":       {
+      "type": "array",
+      "items": { "type": "integer" },
+      "description": "Teatros asignados al crear la película. catalog-service materializa una fila de theater_movies por cada uno."
+    }
+  },
+  "additionalProperties": false
+}

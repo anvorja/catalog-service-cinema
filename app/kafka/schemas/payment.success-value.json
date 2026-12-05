@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PaymentSuccess",
+  "description": "Publicado por payment-service cuando Wompi aprueba el cobro de las boletas (webhook, verificación al volver de Wompi o reconciliador; se publica una sola vez por pago). Consumido por booking-service para confirmar la compra, por notification-service para enviar el email y por catalog-service para descontar stock visible final.",
+  "type": "object",
+  "required": ["order_id", "user_id", "user_email", "customer_name", "movie_id", "movie_title", "quantity", "total_amount", "payment_last_four", "purchase_created_at", "tickets"],
+  "properties": {
+    "order_id":            { "type": "integer", "description": "ID de la orden confirmada" },
+    "user_id":             { "type": "integer", "description": "ID del usuario dueño de la orden" },
+    "user_email":          { "type": "string", "format": "email", "description": "Email del usuario dueño de la orden" },
+    "customer_name":       { "type": "string", "description": "Nombre del cliente para comunicaciones y auditoría" },
+    "movie_id":            { "type": "integer", "description": "ID de la película comprada" },
+    "movie_title":         { "type": "string", "description": "Título de la película comprada" },
+    "movie_genre":         { "type": ["string", "null"], "description": "Género de la película si está disponible" },
+    "movie_duration":      { "type": ["integer", "null"], "description": "Duración en minutos si está disponible" },
+    "movie_rating":        { "type": ["string", "null"], "description": "Clasificación de la película si está disponible" },
+    "quantity":            { "type": "integer", "minimum": 1, "description": "Cantidad de boletas compradas" },
+    "total_amount":        { "type": "number",  "minimum": 0, "description": "Monto total cobrado" },
+    "transaction_id":      { "type": ["string", "null"], "description": "ID de transacción devuelto por la pasarela de pago" },
+    "payment_reference":   { "type": ["string", "null"], "description": "Referencia del cobro en Wompi (cinemaplus-<uuid>)" },
+    "payment_method_type": { "type": ["string", "null"], "description": "Medio con que se pagó en Wompi: CARD, PSE, NEQUI, BANCOLOMBIA_TRANSFER…" },
+    "payment_last_four":   { "type": "string",  "description": "Últimos 4 dígitos si se pagó con tarjeta en Wompi; \"****\" para otros medios" },
+    "purchase_created_at": { "type": "string",  "format": "date-time", "description": "Timestamp ISO 8601 de creación de la compra original" },
+    "show_date":           { "type": ["string", "null"], "format": "date", "description": "Fecha de la función (YYYY-MM-DD)" },
+    "show_time":           { "type": ["string", "null"], "description": "Hora de la función (HH:MM)" },
+    "showtime_id":         { "type": ["integer", "null"], "description": "ID de la función específica (movie_showtimes) si la compra estaba vinculada a una." },
+    "theater_name":        { "type": ["string", "null"], "description": "Teatro de la función" },
+    "theater_location":    { "type": ["string", "null"], "description": "Ubicación del teatro" },
+    "show_format":         { "type": ["string", "null"], "description": "Formato de la función (2D, 3D…)" },
+    "tickets": {
+      "type": "array",
+      "description": "Boletas materializadas o preasignadas para la compra",
+      "items": {
+        "type": "object",
+        "required": ["code", "seat", "status"],
+        "properties": {
+          "code":   { "type": "string", "description": "Código único de la boleta" },
+          "seat":   { "type": "string", "description": "Ubicación o etiqueta del asiento" },
+          "status": { "type": "string", "enum": ["ACTIVE", "USED", "CANCELLED"], "description": "Estado operacional actual de la boleta" }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -12,7 +12,6 @@
 #    ambas bases — cinema_admin es la fuente, este consumer solo replica).
 #
 import asyncio
-import json
 import logging
 import ssl
 from datetime import datetime, timezone
@@ -22,6 +21,7 @@ from aiokafka.errors import CommitFailedError
 from sqlalchemy.exc import OperationalError
 
 from app.core.config import settings
+from app.kafka.contracts import checked
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ async def _send_to_dlq(topic: str, raw: bytes | None, error: Exception) -> None:
 async def _process(msg, db_factory) -> None:
     try:
         # En otro hilo: consultar la base aquí detendría la red, y Kafka daría por muerta a esta copia.
-        await asyncio.to_thread(asyncio.run, _HANDLERS[msg.topic](json.loads(msg.value), db_factory))
+        await asyncio.to_thread(asyncio.run, _HANDLERS[msg.topic](checked(msg.topic, msg.value), db_factory))
     except OperationalError:
         raise  # la base no responde: el mensaje está bien, se reintenta
     except Exception as exc:

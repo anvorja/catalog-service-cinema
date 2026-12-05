@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MovieUpdated",
+  "description": "Publicado por admin-service cuando se actualiza una película. Solo incluye los campos que realmente cambiaron. Consumido por booking-service (filtra por su propio allowlist de columnas) y catalog-service (aplica todos los campos presentes — tiene el esquema completo de Movie).",
+  "type": "object",
+  "required": ["movie_id"],
+  "properties": {
+    "movie_id":          { "type": "integer" },
+    "is_active": { "type": "boolean", "description": "true al reactivar la película" },
+    "title":             { "type": "string" },
+    "description":       { "type": "string" },
+    "genre":             { "type": "string" },
+    "duration":          { "type": "integer", "minimum": 1 },
+    "rating":            { "type": "string" },
+    "price":             { "type": "number",  "minimum": 0 },
+    "director":          { "type": "string" },
+    "country":           { "type": "string" },
+    "status":            { "type": "string", "description": "Nombre del enum moviestatus: IN_THEATERS, COMING_SOON o ENDED" },
+    "is_presale":        { "type": "boolean" },
+    "release_date":      { "type": "string", "format": "date" },
+    "available_tickets": { "type": "integer", "minimum": 0 },
+    "max_capacity":      { "type": "integer", "minimum": 0 },
+    "poster_url":        { "type": "string",  "format": "uri" },
+    "backdrop_url":      { "type": "string",  "format": "uri" },
+    "detail_1_url":      { "type": "string",  "format": "uri" },
+    "detail_2_url":      { "type": "string",  "format": "uri" }
+  },
+  "additionalProperties": false
+}

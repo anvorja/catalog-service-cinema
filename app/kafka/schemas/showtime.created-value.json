@@ -1,0 +1,20 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ShowtimeCreated",
+  "description": "Publicado por admin-service (dueño de cinema_admin) al crear funciones para una película. Un evento por función creada. Consumido por catalog-service para insertar la fila (mismo id) en su copia de lectura cinema_catalog.movie_showtimes — ver ARCHITECTURE.md, 'Aislamiento de base de datos por servicio', caso 1.",
+  "type": "object",
+  "required": ["showtime_id", "movie_id", "theater_id", "show_date", "show_time", "format"],
+  "properties": {
+    "showtime_id":       { "type": "integer" },
+    "movie_id":          { "type": "integer" },
+    "theater_id":        { "type": "integer" },
+    "show_date":         { "type": "string", "format": "date" },
+    "show_time":         { "type": "string", "description": "HH:MM" },
+    "format":            { "type": "string", "description": "Nombre del enum showtimeformat: TWO_D_DUBBED, TWO_D_SUBTITLED, THREE_D o IMAX" },
+    "capacity":          { "type": "integer", "minimum": 0 },
+    "available_tickets": { "type": "integer", "minimum": 0 },
+    "hall_number":       { "type": ["integer", "null"] },
+    "hall_template_id":  { "type": ["integer", "null"], "description": "Referencia opaca a hall_templates, solo existe en cinema_catalog" }
+  },
+  "additionalProperties": false
+}

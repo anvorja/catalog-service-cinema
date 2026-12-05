@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TheaterToggled",
+  "description": "Publicado por admin-service cuando se activa/desactiva un teatro. Consumido por catalog-service para reflejar is_active en su copia de lectura.",
+  "type": "object",
+  "required": ["theater_id", "is_active"],
+  "properties": {
+    "theater_id": { "type": "integer" },
+    "is_active":  { "type": "boolean" }
+  },
+  "additionalProperties": false
+}
