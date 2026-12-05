@@ -5,11 +5,9 @@ Los datos llegan como en producción, por los eventos de admin-service y booking
 """
 import asyncio
 import os
-from datetime import datetime, timedelta, timezone
 
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "postgresql://ci:ci@localhost:5432/ci")
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
-os.environ["JWT_SECRET"] = "secreto-de-pruebas-de-32-caracteres-minimo"
 os.environ["INTERNAL_SERVICE_TOKEN"] = "interno-de-pruebas"
 os.environ["BOOKING_SERVICE_URL"] = "http://booking.pruebas"
 os.environ["KAFKA_ENABLED"] = "false"
@@ -17,12 +15,12 @@ os.environ["KAFKA_ENABLED"] = "false"
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-import jwt  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.core.cache import cache  # noqa: E402
 from app.core.database import SessionLocal, engine  # noqa: E402
 from app.kafka import consumer  # noqa: E402
+from tests import claves  # noqa: E402
 from app.main import app, prepare_database  # noqa: E402
 
 # Funciones lejos en el futuro: así «aún no empieza» no depende de la hora en que corran las pruebas.
@@ -101,8 +99,13 @@ def funcion(showtime_id=1, movie_id=1, theater_id=1, show_date=FUTURO, show_time
 
 
 def token(email="ana@cinemaplus.co", tipo="access", minutos=30):
-    exp = datetime.now(timezone.utc) + timedelta(minutes=minutos)
-    return jwt.encode({"sub": email, "type": tipo, "exp": exp}, "secreto-de-pruebas-de-32-caracteres-minimo", algorithm="HS256")
+    return claves.token(email, tipo, minutos)
+
+
+@pytest.fixture(autouse=True)
+def jwks(monkeypatch):
+    """La clave pública de las pruebas, en lugar del JWKS de auth-service."""
+    return claves.instalar(monkeypatch)
 
 
 def bearer(valor=None):
