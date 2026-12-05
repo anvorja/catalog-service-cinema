@@ -1,4 +1,6 @@
 # app/core/config.py
+from typing import Literal
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -34,8 +36,17 @@ class Settings(BaseSettings):
     INTERNAL_SERVICE_TOKEN: str = ""
 
     # JWT — mismo secret que auth-service para validar tokens en ratings
+    # Vacío solo para levantar la cartelera sin auth: las rutas que piden sesión responden 503.
     JWT_SECRET: str = ""
-    JWT_ALGORITHM: str = "HS256"
+    JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
+
+    @field_validator("JWT_SECRET")
+    @classmethod
+    def _secret_long_enough(cls, value: str) -> str:
+        """Con una clave corta se podrían falsificar tokens: no arranca."""
+        if 0 < len(value) < 32:
+            raise ValueError("JWT_SECRET debe tener al menos 32 caracteres")
+        return value
 
     DEBUG: bool = False
 

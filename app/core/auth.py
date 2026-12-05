@@ -6,7 +6,7 @@
 #
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError, jwt
+import jwt
 
 from app.core.config import settings
 
@@ -35,16 +35,17 @@ def get_current_user_email(
             credentials.credentials,
             settings.JWT_SECRET,
             algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["exp", "sub", "type"]},
         )
         user_email: str | None = payload.get("sub")
         # El refresh dura 7 días: solo sirve en auth-service para pedir un access nuevo.
-        if not user_email or payload.get("type", "access") != "access":
+        if not user_email or payload.get("type") != "access":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token inválido.",
             )
         return user_email
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido o expirado.",
