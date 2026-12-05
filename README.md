@@ -107,6 +107,22 @@ En la práctica se levanta junto con el resto del stack vía
 `../infra-cinema/docker-compose.dev.yml` (ver `../IMPLEMENTATION-GUIDE.md`
 Fase 5).
 
+## Pruebas
+
+`tests/` prueba la API de punta a punta. Los datos llegan como en producción: por los eventos de admin-service (películas, teatros, funciones) y de las ventas (`payment.success`, `order.refunded`). Cubre cartelera, búsqueda, caché de la portada, funciones, mapa de asientos, cupos idempotentes, calificaciones y Redis o booking-service caídos. booking-service se simula.
+
+Corren contra un Postgres y un Redis desechables, que se vacían en cada prueba:
+
+```bash
+docker run -d --rm --name pruebas-pg -p 127.0.0.1:55432:5432 -e POSTGRES_USER=ci -e POSTGRES_PASSWORD=ci -e POSTGRES_DB=ci postgres:16-alpine
+docker run -d --rm --name pruebas-redis -p 127.0.0.1:56379:6379 redis:7-alpine
+pip install -r requirements-dev.txt
+TEST_DATABASE_URL=postgresql://ci:ci@localhost:55432/ci TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
+```
+
+Ignoran `DATABASE_URL`, `REDIS_URL` y el `.env`, y solo aceptan una base llamada `ci` o con `test` en el nombre: nunca tocan la de
+desarrollo. En CI corren en el job «Calidad y build», con esos servicios como contenedores del job.
+
 ## Flujo de trabajo: Gitflow
 
 | Rama        | Sale de   | Entra a (vía PR)         | Método en GitHub | Para |
