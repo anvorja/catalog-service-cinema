@@ -82,3 +82,9 @@ def test_teatros_inactivos_no_se_muestran(client):
     evento("theater.toggled", theater_id=2, is_active=False)
     assert [t["name"] for t in client.get("/api/v1/theaters").json()] == ["Unicentro"]
     assert client.get("/api/v1/theaters/2").status_code == 404
+
+
+def test_cors_no_entrega_credenciales_a_cualquier_sitio(client):
+    r = client.get("/health", headers={"Origin": "https://sitio-ajeno.example"})
+    assert r.headers.get("access-control-allow-origin") == "*"
+    assert "access-control-allow-credentials" not in r.headers

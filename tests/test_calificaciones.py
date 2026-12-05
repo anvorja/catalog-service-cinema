@@ -53,13 +53,37 @@ def test_tokens_que_no_sirven(client, booking):
 
 def test_sin_secreto_no_se_acepta_ningun_token(client, booking, monkeypatch):
     # Con JWT_SECRET vacío, un token firmado con la clave vacía pasaba la verificación.
-    from jose import jwt
+    import base64
+    import hashlib
+    import hmac
+    import json
     pelicula(theater_ids=())
     booking.handler = lambda req: httpx.Response(200, json=ASISTIO)
     monkeypatch.setattr(settings, "JWT_SECRET", "")
-    falso = jwt.encode({"sub": "ana@cinemaplus.co", "type": "access"}, "", algorithm="HS256")
+
+    def parte(datos: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(datos).encode()).rstrip(b"=").decode()
+    # PyJWT ya no firma con la clave vacía: el token falso se arma a mano.
+    cuerpo = f'{parte({"alg": "HS256", "typ": "JWT"})}.{parte({"sub": "ana@cinemaplus.co", "type": "access", "exp": 9999999999})}'
+    firma = base64.urlsafe_b64encode(hmac.new(b"", cuerpo.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+    falso = f"{cuerpo}.{firma}"
     assert calificar(client, t=falso).status_code == 503
 
 
 def test_pelicula_que_no_existe(client):
     assert calificar(client).status_code == 404
+
+
+def _sin(campo):
+    """Un token bien firmado al que le falta un claim."""
+    import jwt
+    from datetime import datetime, timedelta, timezone
+    claims = {"sub": "ana@cinemaplus.co", "type": "access", "exp": datetime.now(timezone.utc) + timedelta(minutes=30)}
+    del claims[campo]
+    return jwt.encode(claims, "secreto-de-pruebas-de-32-caracteres-minimo", algorithm="HS256")
+
+
+def test_token_sin_tipo_o_sin_vencimiento_no_califica(client):
+    pelicula(theater_ids=())
+    for campo in ("type", "exp"):
+        assert calificar(client, t=_sin(campo)).status_code == 401, campo
