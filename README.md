@@ -73,6 +73,11 @@ payload de `movie.created`/`movie.updated` se amplió al `Movie` completo,
 por qué los eventos van con `key` = id de la entidad, y la trampa de que
 Postgres guarda el *nombre* del enum, no el `.value`).
 
+**Cada evento se valida antes de procesarlo** contra el schema de su topic (`app/kafka/contracts.py`). Si no lo
+cumple, va a `<topic>.dlq` con el campo que falló, sin el valor recibido. Se ignoran los campos que el schema no
+conoce, para que un productor pueda agregar uno opcional sin romper este servicio. Las copias de
+`app/kafka/schemas/` vienen de `kafka-schemas-cinema`: se actualizan allá con `python copias.py`, no a mano aquí.
+
 ## Variables de entorno clave
 
 | Variable | Propósito | Requerida |

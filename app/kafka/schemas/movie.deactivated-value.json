@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MovieDeactivated",
+  "description": "Publicado por admin-service cuando se desactiva una película (toggle_movie_status → is_active=false). Consumido por booking-service para marcar la película como inactiva en cinema_booking.movies y bloquear nuevas compras.",
+  "type": "object",
+  "required": ["movie_id"],
+  "properties": {
+    "movie_id": { "type": "integer", "description": "ID de la película desactivada" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TheaterCreated",
+  "description": "Publicado por admin-service (dueño de cinema_admin) cuando se crea un teatro. Consumido por catalog-service para insertar la fila (mismo id) en su copia de lectura cinema_catalog.theaters — ver ARCHITECTURE.md, 'Aislamiento de base de datos por servicio', caso 1.",
+  "type": "object",
+  "required": ["theater_id", "name", "location"],
+  "properties": {
+    "theater_id": { "type": "integer" },
+    "name":       { "type": "string" },
+    "location":   { "type": "string" },
+    "description": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

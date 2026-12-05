@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ShowtimeDeleted",
+  "description": "Publicado por admin-service al eliminar una función. Consumido por catalog-service para eliminar la fila correspondiente en cinema_catalog.movie_showtimes.",
+  "type": "object",
+  "required": ["showtime_id", "movie_id"],
+  "properties": {
+    "showtime_id": { "type": "integer" },
+    "movie_id":    { "type": "integer" }
+  },
+  "additionalProperties": false
+}
