@@ -1,14 +1,12 @@
 # app/core/auth.py — catalog-service
 #
-# Dependency para extraer el email del usuario autenticado desde el JWT Bearer token.
-# Usa el mismo secret que auth-service (fuente de verdad de autenticación).
-# El JWT contiene: sub=user_email, type=access.
+# Dependency para extraer el email del usuario autenticado desde el JWT Bearer token, firmado por auth-service con
+# RS256 y validado con su clave pública (app/core/tokens.py). El JWT contiene: sub=user_email, type=access.
 #
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-import jwt
 
-from app.core.config import settings
+from app.core import tokens
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -18,7 +16,7 @@ def get_current_user_email(
 ) -> str:
     """
     Extrae el email del usuario del JWT Bearer token.
-    Lanza 401 si el token no está presente, está mal firmado o expirado.
+    Lanza 401 si el token no está presente, está mal firmado o expirado; 503 si no se pudo comprobar.
     """
     if not credentials:
         raise HTTPException(
@@ -26,28 +24,11 @@ def get_current_user_email(
             detail="Token de autenticación requerido.",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-    if not settings.JWT_SECRET:
-        # Sin secreto, un token firmado con la clave vacía pasaría la verificación.
-        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Autenticación no configurada")
-    try:
-        payload = jwt.decode(
-            credentials.credentials,
-            settings.JWT_SECRET,
-            algorithms=[settings.JWT_ALGORITHM],
-            options={"require": ["exp", "sub", "type"]},
-        )
-        user_email: str | None = payload.get("sub")
-        # El refresh dura 7 días: solo sirve en auth-service para pedir un access nuevo.
-        if not user_email or payload.get("type") != "access":
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token inválido.",
-            )
-        return user_email
-    except jwt.InvalidTokenError:
+    claims = tokens.access_claims(credentials.credentials)
+    if claims is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido o expirado.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return claims["sub"]

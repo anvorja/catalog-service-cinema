@@ -88,7 +88,7 @@ conoce, para que un productor pueda agregar uno opcional sin romper este servici
 | `KAFKA_BOOTSTRAP_SERVERS` / `KAFKA_API_KEY` / `KAFKA_API_SECRET` | Credenciales Confluent Cloud | Si `KAFKA_ENABLED=true` |
 | `BOOKING_SERVICE_URL` | Consultar asientos ocupados / marcar ticket usado en booking-service | No (default `http://localhost:8004`, en Docker usar `http://booking-service:8004`) |
 | `INTERNAL_SERVICE_TOKEN` | Header `X-Internal-Token` enviado al llamar a `/internal/*` de booking-service — debe coincidir con el mismo valor allá | No (`""`, pero sin esto booking-service responde 401) |
-| `JWT_SECRET` / `JWT_ALGORITHM` | Validar el JWT de `auth-service` en `/movies/{id}/rate` (mismo secret, no emite tokens propios) | No (`""` / `HS256`) |
+| `JWT_JWKS_URL` / `JWT_ISSUER` | Dónde `auth-service` publica la clave pública con que se valida el JWT en `/movies/{id}/rate` (RS256) | No (`http://auth-service:8005/api/v1/auth/jwks.json` / `cinemaplus-auth`) |
 | `CACHE_HOME_TTL` / `CACHE_DEFAULT_TTL` / `CATALOG_EVENT_IDEMPOTENCY_TTL` | TTLs de cache y de deduplicación de eventos | No |
 
 Ver `.env.example`, y `../IMPLEMENTATION-GUIDE.md` Fase 4 para el flujo de
