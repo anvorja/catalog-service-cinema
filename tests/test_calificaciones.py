@@ -1,0 +1,65 @@
+"""Calificar una película: solo quien fue (QR validado en booking-service)."""
+import httpx
+
+from app.core.config import settings
+from tests.conftest import bearer, pelicula, token
+
+ASISTIO = {"has_used_ticket": True, "first_name": "Ana"}
+
+
+def calificar(client, score=5, t=None):
+    return client.post("/api/v1/movies/1/rate", headers=bearer(t), json={"score": score, "review": "Muy buena"})
+
+
+def test_quien_fue_califica_una_vez(client, booking):
+    pelicula(theater_ids=())
+    booking.handler = lambda req: httpx.Response(200, json=ASISTIO)
+    r = calificar(client)
+    assert r.status_code == 201 and r.json()["author"] == "Ana"
+    req = booking.peticiones[-1]
+    assert req.url.params["user_email"] == "ana@cinemaplus.co" and req.headers["X-Internal-Token"] == "interno-de-pruebas"
+    assert calificar(client, 1).status_code == 409
+    detalle = client.get("/api/v1/movies/1").json()
+    assert (detalle["average_rating"], detalle["rating_count"]) == (5.0, 1)
+    assert client.get("/api/v1/movies/1/my-rating", headers=bearer()).json()["score"] == 5
+    assert len(client.get("/api/v1/movies/1/ratings").json()) == 1
+
+
+def test_quien_no_fue_no_califica(client, booking):
+    pelicula(theater_ids=())
+    booking.handler = lambda req: httpx.Response(200, json={"has_used_ticket": False})
+    assert calificar(client).status_code == 403
+
+
+def test_con_booking_caido_no_se_le_dice_que_no_fue(client, booking):
+    pelicula(theater_ids=())
+
+    def caido(req):
+        raise httpx.ConnectError("sin red", request=req)
+    booking.handler = caido
+    assert calificar(client).status_code == 503
+    booking.handler = lambda req: httpx.Response(500)
+    assert calificar(client).status_code == 503
+
+
+def test_tokens_que_no_sirven(client, booking):
+    pelicula(theater_ids=())
+    booking.handler = lambda req: httpx.Response(200, json=ASISTIO)
+    assert client.post("/api/v1/movies/1/rate", json={"score": 5}).status_code == 401
+    assert calificar(client, t=token(tipo="refresh")).status_code == 401
+    assert calificar(client, t=token(minutos=-1)).status_code == 401
+    assert calificar(client, 6).status_code == 422
+
+
+def test_sin_secreto_no_se_acepta_ningun_token(client, booking, monkeypatch):
+    # Con JWT_SECRET vacío, un token firmado con la clave vacía pasaba la verificación.
+    from jose import jwt
+    pelicula(theater_ids=())
+    booking.handler = lambda req: httpx.Response(200, json=ASISTIO)
+    monkeypatch.setattr(settings, "JWT_SECRET", "")
+    falso = jwt.encode({"sub": "ana@cinemaplus.co", "type": "access"}, "", algorithm="HS256")
+    assert calificar(client, t=falso).status_code == 503
+
+
+def test_pelicula_que_no_existe(client):
+    assert calificar(client).status_code == 404

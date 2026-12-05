@@ -27,6 +27,9 @@ def get_current_user_email(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    if not settings.JWT_SECRET:
+        # Sin secreto, un token firmado con la clave vacía pasaría la verificación.
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Autenticación no configurada")
     try:
         payload = jwt.decode(
             credentials.credentials,
@@ -34,7 +37,8 @@ def get_current_user_email(
             algorithms=[settings.JWT_ALGORITHM],
         )
         user_email: str | None = payload.get("sub")
-        if not user_email:
+        # El refresh dura 7 días: solo sirve en auth-service para pedir un access nuevo.
+        if not user_email or payload.get("type", "access") != "access":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Token inválido.",

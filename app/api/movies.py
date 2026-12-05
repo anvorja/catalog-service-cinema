@@ -3,6 +3,7 @@ from typing import List, Optional
 from datetime import date, timedelta
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -295,7 +296,8 @@ def rate_movie(
     check_url = (
         f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/movies/{movie_id}/used-ticket"
     )
-    user_first_name = None
+    # Si booking no contesta, se dice eso: no que la persona no fue a la película.
+    unavailable = HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "No pudimos comprobar tu asistencia. Intenta de nuevo.")
     try:
         with httpx.Client(timeout=5.0) as client:
             resp = client.get(
@@ -303,12 +305,13 @@ def rate_movie(
                 params={"user_email": user_email},
                 headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
             )
-            resp.raise_for_status()
-            booking_data = resp.json()
-            has_used_ticket = booking_data.get("has_used_ticket", False)
-            user_first_name = booking_data.get("first_name")
-    except Exception:
-        has_used_ticket = False
+    except httpx.TransportError:
+        raise unavailable
+    if resp.status_code != status.HTTP_200_OK:
+        raise unavailable
+    booking_data = resp.json()
+    has_used_ticket = booking_data.get("has_used_ticket", False)
+    user_first_name = booking_data.get("first_name")
 
     if not has_used_ticket:
         raise HTTPException(
@@ -337,6 +340,11 @@ def rate_movie(
         review=body.review,
     )
     db.add(rating)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Dos envíos a la vez: el segundo choca con uq_rating_movie_user.
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ya calificaste esta película.")
     db.refresh(rating)
     return RatingResponse.from_orm(rating)
