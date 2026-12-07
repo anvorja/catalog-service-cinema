@@ -12,6 +12,7 @@ from app.core import http
 from app.core.cache import cache
 from app.core.clock import cinema_now, cinema_today
 from app.core.config import settings
+from app.core.database import release_connection
 
 logger = logging.getLogger(__name__)
 
@@ -274,8 +275,18 @@ class MovieService:
 
         # Cargar asientos del template (con cache)
         seat_data = MovieService.get_hall_seats(db, showtime.hall_template_id)
+        header = {
+            "showtime_id": showtime.id,
+            "movie_title": showtime.movie.title,
+            "theater": showtime.theater.name,
+            "hall_number": showtime.hall_number,
+            "show_date": showtime.show_date,
+            "show_time": showtime.show_time,
+            "format": showtime.format.value,
+        }
+        # Lo que sigue no usa la base: se suelta la conexión antes de esperar a booking.
+        release_connection(db)
 
-        # Consultar ocupados y retenidos en paralelo
         occupied_codes = set(MovieService.get_occupied_seats(showtime_id))
         held_codes = set(MovieService.get_held_seats(showtime_id))
 
@@ -303,13 +314,7 @@ class MovieService:
         avail_count = total - occ_count - held_count
 
         return {
-            "showtime_id": showtime.id,
-            "movie_title": showtime.movie.title,
-            "theater": showtime.theater.name,
-            "hall_number": showtime.hall_number,
-            "show_date": showtime.show_date,
-            "show_time": showtime.show_time,
-            "format": showtime.format.value,
+            **header,
             "total_seats": total,
             "available": avail_count,
             "occupied": occ_count,

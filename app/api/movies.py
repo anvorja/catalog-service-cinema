@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.database import get_db
+from app.core.database import get_db, release_connection
 from app.core import http
 from app.core.cache import cache
 from app.core.clock import cinema_today
@@ -291,6 +291,7 @@ def rate_movie(
     movie = MovieService.get_movie_by_id(db, movie_id)
     if not movie:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Película no encontrada")
+    release_connection(db)  # sin conexión tomada mientras se espera a booking
 
     # Verificar que el usuario haya asistido a la película (al menos un QR escaneado)
     # El endpoint interno también devuelve el primer nombre para persistirlo en la reseña

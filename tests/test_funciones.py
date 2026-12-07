@@ -93,3 +93,20 @@ def test_programacion_del_teatro_y_calendario(client):
     semana = client.get(f"/api/v1/calendar/calendar/week?start_date={FUTURO}").json()
     agenda = semana["theaters"][0]["movies"][0]["schedule"][FUTURO]
     assert [s["format"] for s in agenda] == ["2d_dubbed", "2d_subtitled"]
+
+
+def test_mapa_no_tiene_una_conexion_tomada_mientras_espera_a_booking(client, booking):
+    from app.core.database import engine
+    preparar()
+    funcion(1)
+    tomadas = []
+
+    def lento(req):
+        tomadas.append(engine.pool.checkedout())
+        return httpx.Response(200, json={"seats": ["A1"]})
+    booking.handler = lento
+
+    mapa = client.get("/api/v1/movies/1/showtimes/1/seats").json()
+
+    assert tomadas == [0]
+    assert (mapa["movie_title"], mapa["theater"], mapa["occupied"]) == ("Dune", "Unicentro", 1)
