@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 
 from sqlalchemy import create_engine, text
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from .config import settings
 
 engine = create_engine(
@@ -31,6 +31,15 @@ def one_at_a_time():
     with engine.begin() as connection:
         connection.execute(text("SELECT pg_advisory_xact_lock(72000001)"))
         yield
+
+
+def release_connection(db: Session) -> None:
+    """
+    Cierra la transacción de lectura y devuelve la conexión al pool. Se llama antes de esperar a otro servicio: booking
+    puede tardar hasta 15 s (tres intentos de 5 s), y con la conexión tomada unas pocas peticiones lentas agotaban el
+    pool para todas las demás. La sesión sigue sirviendo: la próxima consulta toma otra conexión.
+    """
+    db.rollback()
 
 
 def get_db():

@@ -68,3 +68,17 @@ def test_token_sin_tipo_vencimiento_o_emisor_no_califica(client):
     pelicula(theater_ids=())
     for campo in ("type", "exp", "iss"):
         assert calificar(client, t=_sin(campo)).status_code == 401, campo
+
+
+def test_no_tiene_una_conexion_tomada_mientras_pregunta_a_booking(client, booking):
+    from app.core.database import engine
+    pelicula(theater_ids=())
+    tomadas = []
+
+    def responde(req):
+        tomadas.append(engine.pool.checkedout())
+        return httpx.Response(200, json=ASISTIO)
+    booking.handler = responde
+
+    assert calificar(client).status_code == 201
+    assert tomadas == [0]
