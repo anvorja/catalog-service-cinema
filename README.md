@@ -125,6 +125,9 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql://ci:ci@localhost:55432/ci TEST_REDIS_URL=redis://localhost:56379/15 pytest -q
 ```
 
+Con `--cov` al final se mide la cobertura, ramas incluidas (`.coveragerc`). El CI la exige: mínimo 80 %, y publica
+`coverage.xml` como artefacto «cobertura».
+
 Ignoran `DATABASE_URL`, `REDIS_URL` y el `.env`, y solo aceptan una base llamada `ci` o con `test` en el nombre: nunca tocan la de
 desarrollo. En CI corren en el job «Calidad y build», con esos servicios como contenedores del job.
 
